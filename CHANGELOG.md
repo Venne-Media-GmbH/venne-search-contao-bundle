@@ -5,6 +5,15 @@ Alle nennenswerten Änderungen am Venne-Search-Contao-Bundle.
 Format orientiert an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.2.1] — 2026-12-04
+
+### Fixed
+- **Such-Tag-Feld (Seiten und Dateien): verspätete Vorschlags-Antworten werden verworfen.** Kam die Antwort zu einem älteren Begriff (z. B. „Verw") erst nach der zum aktuellen („Verwendung"), zeigte die Liste die alten Vorschläge inkl. „+ „Verw" als neuen Tag anlegen" — ein Klick darauf legte den falschen Tag an. `renderSuggest()` zeigt jetzt nur Antworten, die zum aktuellen Feldinhalt passen (Nachtrag zu Ticket 3600).
+- Template-Kennung (`data-vsearch-version`, HTML-Kommentar) auf `2.2.1` — stand im Release 2.2.0 noch auf `2.2.0-dev`.
+
+### Notes
+- Getestet im echten Backend von Contao 5.7 und 5.3 (Seiten- und Datei-Tags: Enter, Pfeiltasten, Klick, „Vorhandene Tags"-Leiste, Entfernen, Neuladen).
+
 ## [2.2.0] — 2026-12-04 (Cover & Type-Sort + komplettes Template-Refactor)
 
 ### Added — Template (v0.23)

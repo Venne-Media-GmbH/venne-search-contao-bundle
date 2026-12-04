@@ -191,6 +191,8 @@ final class FileTagFieldListener
     }
     function fetchSuggest(q) { return fetch('/contao/venne-search/tag/suggest?q=' + encodeURIComponent(q), {credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}}).then(function (r) { return r.json(); }); }
     function renderSuggest(q, data) {
+        // Verspätete Antwort zu einem älteren Begriff verwerfen.
+        if (input.value.trim() !== q) return;
         var assigned = getAssignedSlugs();
         var rawList = Array.isArray(data) ? data : (data.tags || []);
         var existing = rawList.filter(function (t) { return assigned.indexOf(t.slug) === -1; });

@@ -339,6 +339,9 @@ final class PageTagFieldListener
     }
 
     function renderSuggest(query, data) {
+        // Verspätete Antwort zu einem älteren Begriff verwerfen — sonst zeigt
+        // die Liste Vorschläge, die nicht zur aktuellen Eingabe passen.
+        if (input.value.trim() !== query) return;
         var assigned = getAssignedSlugs();
         // Endpoint liefert direkt ein Array (kein .tags-Wrapper).
         var rawList = Array.isArray(data) ? data : (data.tags || []);

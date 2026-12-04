@@ -828,7 +828,7 @@ final class BackendActionListener
             '     if(r==="file_unreadable"||r==="file_not_readable")return "Datei nicht lesbar";'.
             '     if(r==="permission_excluded")return "durch Berechtigung ausgeschlossen";'.
             '     if(r==="page_noindex_robots")return "Page hat noindex-Robots-Tag";'.
-            '     if(r==="page_no_search_flag")return "Page hat noSearch-Flag";'.
+            '     if(r==="page_no_search_flag")return "Seite steht auf \'nicht durchsuchen\'";'.
             '     if(r==="page_no_search_inherited")return "uebergeordnete Seite steht auf \'nicht durchsuchen\'";'.
             '     if(r==="page_root_unpublished")return "Startpunkt (Root) nicht veroeffentlicht";'.
             '     if(r.indexOf("file_too_large_")===0)return "Datei zu groß";'.

@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use VenneMedia\VenneSearchContaoBundle\Service\Locale\FileLocaleDetector;
 use VenneMedia\VenneSearchContaoBundle\Service\Metadata\FileDateExtractor;
 use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchabilityResolver;
+use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchFlags;
 use VenneMedia\VenneSearchContaoBundle\Service\Pdf\PdfExtractor;
 use VenneMedia\VenneSearchContaoBundle\Service\Pdf\PdfThumbnailGenerator;
 use VenneMedia\VenneSearchContaoBundle\Service\Permission\PermissionResolver;
@@ -90,9 +91,9 @@ final class IndexableItemProcessor
             return ['ok' => false, 'error' => 'page_not_found:' . $pageId];
         }
 
-        // Robots/noindex-Check (defensive, parallel zum Plan)
-        $robots = (string) ($pageRow['robots'] ?? '');
-        if ($robots !== '' && stripos($robots, 'noindex') !== false) {
+        // Robots/noindex-Check (defensive, parallel zum Plan). Contao 5.6+
+        // „immer indexieren" hat Vorrang vor noindex.
+        if (PageSearchFlags::isBlockedByRobots($pageRow)) {
             return [
                 'ok' => true,
                 'skipped' => true,
@@ -100,7 +101,8 @@ final class IndexableItemProcessor
                 'durationMs' => (int) ((microtime(true) - $start) * 1000),
             ];
         }
-        if (isset($pageRow['noSearch']) && (string) $pageRow['noSearch'] === '1') {
+        // „Nicht durchsuchen": noSearch (4.13–5.5) bzw. searchIndexer=never_index (5.6+).
+        if (PageSearchFlags::isExcluded($pageRow)) {
             return [
                 'ok' => true,
                 'skipped' => true,

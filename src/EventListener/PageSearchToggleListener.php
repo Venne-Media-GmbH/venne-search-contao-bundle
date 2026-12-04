@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace VenneMedia\VenneSearchContaoBundle\EventListener;
 
 use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchabilityResolver;
+use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchFlags;
 
 /**
  * Rendert das Lupen-Icon pro Page-Zeile in der Seitenstruktur (button_callback).
  *
- * - noSearch = '' / '0' → aktive Lupe (Page ist suchbar). Klick = ausschalten.
- * - noSearch = '1'      → durchgestrichene Lupe (Page nicht im Index).
+ * „nicht durchsuchen" = tl_page.noSearch (Contao 4.13–5.5) bzw.
+ * tl_page.searchIndexer = never_index (Contao 5.6+), siehe PageSearchFlags.
+ *
+ * - nicht gesetzt        → aktive Lupe (Page ist suchbar). Klick = ausschalten.
+ * - gesetzt              → durchgestrichene Lupe (Page nicht im Index).
  *                         Klick = einschalten.
  * - v2.2.0: Vorfahre noSearch = '1' → durchgestrichene Lupe, zusaetzlich
  *                         abgeblendet + Tooltip nennt die uebergeordnete
@@ -45,7 +49,8 @@ final class PageSearchToggleListener
             return '';
         }
 
-        $isNoSearch = (string) ($row['noSearch'] ?? '') === '1';
+        // noSearch (4.13–5.5) bzw. searchIndexer=never_index (5.6+).
+        $isNoSearch = PageSearchFlags::isExcluded($row);
         $inheritedFrom = '';
         if (!$isNoSearch && $this->searchability !== null) {
             try {

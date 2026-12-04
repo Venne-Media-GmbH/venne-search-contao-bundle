@@ -9,6 +9,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use VenneMedia\VenneSearchContaoBundle\Service\Locale\FileLocaleDetector;
 use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchabilityResolver;
+use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchFlags;
 use VenneMedia\VenneSearchContaoBundle\Service\Pdf\PdfExtractor;
 use VenneMedia\VenneSearchContaoBundle\Service\Permission\PermissionResolver;
 use VenneMedia\VenneSearchContaoBundle\Service\Settings\SettingsConfig;
@@ -68,7 +69,7 @@ final class LivePageIndexer
         // `venne-search:reindex-page <rootId>` einen alten Zweig komplett ab.
         if ((string) ($pageRow['type'] ?? '') === 'root') {
             $rootUnpublished = (string) ($pageRow['published'] ?? '') !== '1';
-            $rootNoSearch = isset($pageRow['noSearch']) && (string) $pageRow['noSearch'] === '1';
+            $rootNoSearch = PageSearchFlags::isExcluded($pageRow);
             if ($rootUnpublished || $rootNoSearch) {
                 $this->deletePageTree($pageId, $config);
             }
@@ -90,18 +91,19 @@ final class LivePageIndexer
         }
 
         // Robots-Tag respektieren: noindex → aus Index raus
-        $robots = (string) ($pageRow['robots'] ?? '');
-        if ($robots !== '' && stripos($robots, 'noindex') !== false) {
+        // Contao 5.6+ „immer indexieren" hat Vorrang vor noindex.
+        if (PageSearchFlags::isBlockedByRobots($pageRow)) {
             $this->deletePageEverywhere($pageId, $config);
             return;
         }
-        // Contao 4.13: noSearch-Flag (in 5.x nicht mehr vorhanden).
+        // „Nicht durchsuchen": noSearch (4.13–5.5) bzw.
+        // searchIndexer=never_index (5.6+), siehe PageSearchFlags.
         // v2.2.0: Wird eine Seite auf noSearch gestellt, fliegt der ganze
         // Zweig raus — die Unterseiten erben das Flag (siehe
         // PageSearchabilityResolver). Löschen ist billig, deshalb hier
         // synchron; das Re-Enable eines Zweigs macht der Lupen-Toggle bzw.
         // der nächste Full-Reindex.
-        if (isset($pageRow['noSearch']) && (string) $pageRow['noSearch'] === '1') {
+        if (PageSearchFlags::isExcluded($pageRow)) {
             $this->deletePageTree($pageId, $config);
             return;
         }

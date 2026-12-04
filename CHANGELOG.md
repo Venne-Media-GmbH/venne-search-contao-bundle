@@ -5,6 +5,18 @@ Alle nennenswerten Änderungen am Venne-Search-Contao-Bundle.
 Format orientiert an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.2.2] — 2026-12-04
+
+### Fixed
+- **Contao 5.6+: „Suchindexer: Nie indizieren" wird respektiert.** Contao 5.6 hat `tl_page.noSearch` durch `tl_page.searchIndexer` ersetzt (`''` / `always_index` / `never_index`). Das Bundle las bisher nur `noSearch` — auf einer frisch installierten 5.6+ wurden ausgeschlossene Seiten trotzdem indexiert, auf aktualisierten Installationen (beide Spalten vorhanden, `noSearch` vom Core nicht mehr gepflegt) zählte ein veralteter Wert. Jetzt gilt: Gibt es `searchIndexer`, entscheidet nur diese Spalte; `noSearch` nur dort, wo sie fehlt (4.13–5.5). Betrifft Reindex-Plan, Einzel-Reindex, Live-Indexer, Vererbung im Seitenbaum und das Lupen-Icon. Neue zentrale Klasse `Service\Page\PageSearchFlags`.
+- **„Immer indizieren" (Contao 5.6+) hat Vorrang vor `robots=noindex`** — wie im Contao-Core.
+- **Lupen-Schalter auf Contao 5.6+:** brach auf frischen Installationen mit „no_search_unsupported" ab (keine `noSearch`-Spalte). Schreibt jetzt `searchIndexer` und, falls vorhanden, zusätzlich `noSearch` — beide Spalten bleiben konsistent.
+- **Lupen-Schalter auf Contao 5.0–5.5:** Wieder-Einschalten schlug mit SQL-Fehler 1366 fehl, weil `''` in die tinyint-Spalte `noSearch` geschrieben wurde. Der Wert richtet sich jetzt nach dem Spaltentyp (4.13 char: `''`/`'1'`, 5.x tinyint: `0`/`1`).
+- **Lupen-Schalter „aus" entfernt die Seite auch aus Contaos eigenem Suchindex (`tl_search`)** — wie das Speichern im Seiten-Formular. Vorher blieb sie bis zum nächsten Seitenaufruf in der Contao-Suche.
+
+### Notes
+- Getestet im echten Backend von Contao 5.7 (frisch und mit beiden Spalten wie nach einem Update) und 5.3; Datenbank-Schicht zusätzlich gegen 4.13. Unit-Tests: `PageSearchFlagsTest`.
+
 ## [2.2.1] — 2026-12-04
 
 ### Fixed

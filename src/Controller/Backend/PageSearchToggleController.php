@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace VenneMedia\VenneSearchContaoBundle\Controller\Backend;
 
 use Contao\BackendUser;
+use Contao\CoreBundle\Framework\ContaoFramework;
+use Contao\Search;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -12,17 +14,22 @@ use Symfony\Component\HttpFoundation\Request;
 use VenneMedia\VenneSearchContaoBundle\Service\Indexer\DocumentIndexer;
 use VenneMedia\VenneSearchContaoBundle\Service\Indexer\IndexableItemProcessor;
 use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchabilityResolver;
+use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchFlags;
 use VenneMedia\VenneSearchContaoBundle\Service\Settings\SettingsRepository;
 
 /**
  * POST /contao/venne-search/page/toggle-no-search
  * Body: { pageId: int }
  *
- * Toggle't das Contao-Standard-Feld tl_page.noSearch fuer die uebergebene
- * Page-ID. Erfolgt der Wechsel auf "nicht suchbar" (noSearch=1), wird die
+ * Toggle't das Contao-Standard-Feld „nicht durchsuchen" fuer die
+ * uebergebene Page-ID: tl_page.noSearch (Contao 4.13–5.5) bzw.
+ * tl_page.searchIndexer = never_index (Contao 5.6+). Sind beide Spalten da
+ * (aktualisierte 5.6+-Installation), werden beide konsistent geschrieben —
+ * siehe PageSearchFlags. Erfolgt der Wechsel auf "nicht suchbar", wird die
  * Page sofort aus dem Meilisearch-Index entfernt — ohne diesen Schritt
- * wuerde sie bis zum naechsten Full-Reindex weiter gefunden werden.
- * Erfolgt der Wechsel zurueck (noSearch=0), wird sie sofort reindexiert.
+ * wuerde sie bis zum naechsten Full-Reindex weiter gefunden werden — und,
+ * wie beim Speichern im Seiten-Formular, aus Contaos eigenem Suchindex
+ * (tl_search). Erfolgt der Wechsel zurueck, wird sie sofort reindexiert.
  *
  * v2.2.0: Das Flag wirkt auf den ganzen ZWEIG (PageSearchabilityResolver).
  * Aus: Page + alle Nachfahren fliegen aus dem Index. An: Page + alle
@@ -37,6 +44,7 @@ final class PageSearchToggleController extends AbstractController
         private readonly IndexableItemProcessor $processor,
         private readonly DocumentIndexer $indexer,
         private readonly ?PageSearchabilityResolver $searchability = null,
+        private readonly ?ContaoFramework $framework = null,
     ) {
     }
 
@@ -55,17 +63,28 @@ final class PageSearchToggleController extends AbstractController
             return new JsonResponse(['ok' => false, 'error' => 'invalid_page'], 400);
         }
 
-        try {
-            $current = $this->db->fetchOne('SELECT noSearch FROM tl_page WHERE id = :id', ['id' => $pageId]);
-        } catch (\Throwable) {
+        $flagColumns = PageSearchFlags::existingColumns($this->db);
+        if ($flagColumns === []) {
             return new JsonResponse(['ok' => false, 'error' => 'no_search_unsupported'], 500);
         }
+        $current = $this->db->fetchAssociative(
+            'SELECT ' . implode(', ', array_keys($flagColumns)) . ' FROM tl_page WHERE id = :id',
+            ['id' => $pageId],
+        );
         if ($current === false) {
             return new JsonResponse(['ok' => false, 'error' => 'page_not_found'], 404);
         }
 
-        $next = ((string) $current === '1') ? '' : '1';
-        $this->db->update('tl_page', ['noSearch' => $next, 'tstamp' => time()], ['id' => $pageId]);
+        $excludeNow = !PageSearchFlags::isExcluded($current);
+        $next = $excludeNow ? '1' : '';
+        $this->db->update(
+            'tl_page',
+            PageSearchFlags::valuesFor($flagColumns, $excludeNow) + ['tstamp' => time()],
+            ['id' => $pageId],
+        );
+        if ($excludeNow) {
+            $this->purgeContaoSearchIndex($pageId);
+        }
 
         // Baum-Cache verwerfen — der Resolver hat evtl. schon vor dem Update
         // geladen (z.B. beim Rendern der Icons im selben Request).
@@ -128,6 +147,34 @@ final class PageSearchToggleController extends AbstractController
             'affected' => $affected,
             'descendants' => \count($treeIds) - 1,
         ]);
+    }
+
+    /**
+     * Wie Contaos PageSearchListener beim Speichern von noSearch /
+     * searchIndexer im Seiten-Formular: die Seite sofort aus tl_search
+     * nehmen. Der Lupen-Schalter umgeht die DCA-Callbacks, ohne diesen
+     * Schritt stuende sie bis zum naechsten Seitenaufruf weiter in der
+     * Contao-Suche (mod_search). Best-Effort.
+     */
+    private function purgeContaoSearchIndex(int $pageId): void
+    {
+        if ($this->framework === null) {
+            return;
+        }
+        try {
+            $urls = $this->db->fetchFirstColumn('SELECT url FROM tl_search WHERE pid = :id', ['id' => $pageId]);
+            if ($urls === []) {
+                return;
+            }
+            $this->framework->initialize();
+            $search = $this->framework->getAdapter(Search::class);
+            foreach ($urls as $url) {
+                $search->removeEntry((string) $url);
+            }
+        } catch (\Throwable) {
+            // Contao-Suche ist optional (tl_search kann fehlen) — der Toggle
+            // selbst ist schon gespeichert.
+        }
     }
 
     /**

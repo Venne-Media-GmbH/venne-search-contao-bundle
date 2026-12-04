@@ -10,6 +10,7 @@ use Meilisearch\Contracts\DocumentsQuery;
 use Symfony\Component\HttpKernel\KernelInterface;
 use VenneMedia\VenneSearchContaoBundle\Service\Locale\FileLocaleDetector;
 use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchabilityResolver;
+use VenneMedia\VenneSearchContaoBundle\Service\Page\PageSearchFlags;
 use VenneMedia\VenneSearchContaoBundle\Service\Permission\PermissionResolver;
 use VenneMedia\VenneSearchContaoBundle\Service\Settings\SettingsConfig;
 
@@ -72,36 +73,27 @@ final class ReindexCatalog
         $locale = $config->enabledLocales[0] ?? 'de';
         $mode = $config->indexMode;
 
-        // Robots-Filter: Contao-Pages mit "noindex" im robots-Tag oder
-        // noSearch=1 (Contao 4.13-spezifisch) werden NIEMALS indexiert.
-        // Das respektiert die SEO-Konfiguration der Site-Betreiber.
-        // noSearch existiert nur in Contao 4 — in 5.x weggefallen, daher
-        // versuchen wir es per try/catch.
+        // Robots-Filter: Contao-Pages mit "noindex" im robots-Tag oder auf
+        // „nicht durchsuchen" werden NIEMALS indexiert. Das respektiert die
+        // SEO-Konfiguration der Site-Betreiber. „Nicht durchsuchen" ist je
+        // nach Version noSearch (4.13–5.5) oder searchIndexer=never_index
+        // (5.6+, dort hat „immer indexieren" Vorrang vor noindex) — welche
+        // Spalte es gibt, sagt PageSearchFlags.
         // v2.1.0: hide-Filter wenn Setting deaktiviert ist. Wir lesen das
         // hide-Feld immer mit (Contao 4 + 5 haben es), filtern aber nur bei
         // Bedarf — sonst bleibt das bisherige Verhalten erhalten.
         $hideClause = $config->indexHiddenPages ? '' : " AND (hide IS NULL OR hide = '' OR hide = '0')";
-        try {
-            $pageRows = $this->db->fetchAllAssociative(
-                "SELECT id, alias, title, hide FROM tl_page
-                WHERE type IN ('regular', 'forward', 'redirect')
-                  AND published = '1'
-                  AND (robots = '' OR robots IS NULL OR robots NOT LIKE '%noindex%')
-                  AND (noSearch IS NULL OR noSearch = '' OR noSearch = '0')"
-                . $hideClause . "
-                ORDER BY id ASC"
-            );
-        } catch (\Throwable) {
-            // Contao 5.x: noSearch-Spalte gibt's nicht mehr → ohne diesen Filter
-            $pageRows = $this->db->fetchAllAssociative(
-                "SELECT id, alias, title, hide FROM tl_page
-                WHERE type IN ('regular', 'forward', 'redirect')
-                  AND published = '1'
-                  AND (robots = '' OR robots IS NULL OR robots NOT LIKE '%noindex%')"
-                . $hideClause . "
-                ORDER BY id ASC"
-            );
-        }
+        $flagColumns = PageSearchFlags::existingColumns($this->db);
+        $flagClause = PageSearchFlags::sqlNotExcluded($flagColumns);
+        $pageRows = $this->db->fetchAllAssociative(
+            "SELECT id, alias, title, hide FROM tl_page
+            WHERE type IN ('regular', 'forward', 'redirect')
+              AND published = '1'
+              AND " . PageSearchFlags::sqlNotBlockedByRobots($flagColumns)
+            . ($flagClause !== '' ? ' AND ' . $flagClause : '')
+            . $hideClause . "
+            ORDER BY id ASC"
+        );
         // tl_files kann durch wiederholte Filesync-Läufe Duplikat-Einträge
         // pro Pfad enthalten. Wir nehmen pro Pfad die Row mit der niedrigsten
         // id — funktioniert auf allen MySQL/MariaDB-Versionen, ohne ANY_VALUE

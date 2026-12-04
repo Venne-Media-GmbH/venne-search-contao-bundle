@@ -13,6 +13,9 @@ use Doctrine\DBAL\Connection;
  * durchsucht" (Ticket FFA: Root „(ALT)" auf noSearch, 106 Unterseiten
  * trotzdem im Index, „Richtlinien" tauchte aus dem alten Baum auf).
  *
+ * „noSearch" steht hier für „Seite steht auf nicht durchsuchen" — in Contao
+ * 5.6+ ist das searchIndexer=never_index (siehe PageSearchFlags).
+ *
  * Regeln (erste die greift gewinnt, von der Seite nach oben gewandert):
  *   1. Seite selbst noSearch=1                → REASON_OWN_FLAG
  *   2. Irgendein Vorfahre noSearch=1          → REASON_INHERITED
@@ -163,19 +166,17 @@ final class PageSearchabilityResolver
             return $this->tree;
         }
 
-        // noSearch gibt es nur in Contao 4.13 — in 5.x ist die Spalte weg.
+        // Flag-Spalte je nach Contao-Version: noSearch (4.13–5.5) und/oder
+        // searchIndexer (5.6+) — siehe PageSearchFlags.
+        $flagColumns = array_keys(PageSearchFlags::existingColumns($this->db));
         try {
             $rows = $this->db->fetchAllAssociative(
-                'SELECT id, pid, type, title, published, start, stop, noSearch FROM tl_page'
+                'SELECT id, pid, type, title, published, start, stop'
+                . ($flagColumns !== [] ? ', ' . implode(', ', $flagColumns) : '')
+                . ' FROM tl_page'
             );
         } catch (\Throwable) {
-            try {
-                $rows = $this->db->fetchAllAssociative(
-                    'SELECT id, pid, type, title, published, start, stop FROM tl_page'
-                );
-            } catch (\Throwable) {
-                $rows = [];
-            }
+            $rows = [];
         }
 
         $now = time();
@@ -190,7 +191,9 @@ final class PageSearchabilityResolver
                 'pid' => (int) ($row['pid'] ?? 0),
                 'type' => (string) ($row['type'] ?? ''),
                 'title' => (string) ($row['title'] ?? ''),
-                'noSearch' => (string) ($row['noSearch'] ?? '') === '1',
+                // „noSearch" heißt hier: Seite steht selbst auf „nicht
+                // durchsuchen" — egal über welche Spalte.
+                'noSearch' => PageSearchFlags::isExcluded($row),
                 'published' => $published,
             ];
         }

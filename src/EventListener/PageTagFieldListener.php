@@ -304,7 +304,7 @@ final class PageTagFieldListener
     // als anklickbare Chips. Bereits zugewiesene sind ausgegraut. Click = assign.
     function refreshAvailable() {
         if (!availableBox) return;
-        fetch('/contao/venne-search/tag/suggest', {credentials:'same-origin'})
+        fetch('/contao/venne-search/tag/suggest', {credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}})
             .then(function (r) { return r.json(); })
             .then(function (list) {
                 var arr = Array.isArray(list) ? list : (list.tags || []);
@@ -335,7 +335,7 @@ final class PageTagFieldListener
 
     function fetchSuggest(query) {
         var url = '/contao/venne-search/tag/suggest?q=' + encodeURIComponent(query);
-        return fetch(url, {credentials:'same-origin'}).then(function (r) { return r.json(); });
+        return fetch(url, {credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}}).then(function (r) { return r.json(); });
     }
 
     function renderSuggest(query, data) {
@@ -349,23 +349,27 @@ final class PageTagFieldListener
         });
 
         var html = '';
+        // „Neu anlegen" steht oben: Enter übernimmt den getippten Begriff
+        // (siehe keydown), die erste Zeile zeigt also genau das, was Enter tut.
+        if (query.length >= 1 && !exactMatch) {
+            html += '<div class="vstag-suggest-item vstag-suggest-create" data-create="1" data-label="' + escapeHtml(query) + '">'
+                + '+ „' + escapeHtml(query) + '" als neuen Tag anlegen'
+                + '</div>';
+        }
         existing.forEach(function (t) {
             html += '<div class="vstag-suggest-item" data-tag-slug="' + escapeHtml(t.slug) + '" data-color="' + escapeHtml(t.color || 'blue') + '" data-label="' + escapeHtml(t.label) + '">'
                 + '<span class="vstag-suggest-chip-preview" style="background:' + colorFg(t.color) + ';"></span>'
                 + '<span>' + escapeHtml(t.label) + '</span>'
                 + '</div>';
         });
-        if (query.length >= 1 && !exactMatch) {
-            html += '<div class="vstag-suggest-item vstag-suggest-create" data-create="1" data-label="' + escapeHtml(query) + '">'
-                + '+ „' + escapeHtml(query) + '" als neuen Tag anlegen'
-                + '</div>';
-        }
         if (html === '') {
             hideSuggest();
             return;
         }
         suggestList.innerHTML = html;
-        suggestList.style.display = '';
+        // 'block' statt '': das Stylesheet setzt display:none, ein leerer
+        // Inline-Wert liesse die Liste unsichtbar.
+        suggestList.style.display = 'block';
         activeIdx = -1;
 
         Array.from(suggestList.querySelectorAll('.vstag-suggest-item')).forEach(function (item, idx) {
@@ -412,7 +416,9 @@ final class PageTagFieldListener
                 color: d.color || payload.color || 'blue'
             };
             hideEmptyHint();
-            container.appendChild(renderChip(tag));
+            if (getAssignedSlugs().indexOf(tag.slug) === -1) {
+                container.appendChild(renderChip(tag));
+            }
             input.value = '';
             hideSuggest();
             refreshAvailable();
@@ -449,6 +455,8 @@ final class PageTagFieldListener
     // Input-Handling
     input.addEventListener('input', function () {
         clearTimeout(debounceTimer);
+        // Auswahl gehört zur alten Liste — nach jedem Tastendruck verwerfen.
+        setActive(-1);
         var q = input.value.trim();
         if (q.length < 1) {
             // Bei leerem Input: ALLE bisher vorhandenen Tags listen — der User
@@ -477,12 +485,27 @@ final class PageTagFieldListener
             setActive(Math.max(0, activeIdx - 1));
         } else if (e.key === 'Enter') {
             e.preventDefault();
+            // Einen Vorschlag übernimmt Enter nur, wenn er ausgewählt ist
+            // (Pfeiltaste oder Maus). Sonst gilt genau der getippte Begriff:
+            // „Verwendung" darf nicht zu einem längeren Tag wie
+            // „Verwendung Referenzmittel …" vervollständigt werden.
             if (activeIdx >= 0 && items[activeIdx]) {
                 selectSuggestItem(items[activeIdx]);
-            } else if (items.length > 0) {
-                selectSuggestItem(items[0]);
-            } else if (input.value.trim().length >= 1) {
-                assignTag({createLabel: input.value.trim(), createColor: 'blue'});
+                return;
+            }
+            var typed = input.value.trim();
+            if (typed === '') return;
+            var lower = typed.toLowerCase();
+            var exact = Array.from(items).find(function (el) {
+                return !el.dataset.create && (
+                    (el.dataset.label || '').toLowerCase() === lower
+                    || (el.dataset.tagSlug || '').toLowerCase() === lower
+                );
+            });
+            if (exact) {
+                selectSuggestItem(exact);
+            } else {
+                assignTag({createLabel: typed, createColor: 'blue'});
             }
         } else if (e.key === 'Escape') {
             hideSuggest();

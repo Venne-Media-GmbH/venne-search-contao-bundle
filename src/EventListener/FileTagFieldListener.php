@@ -196,17 +196,19 @@ final class FileTagFieldListener
         var existing = rawList.filter(function (t) { return assigned.indexOf(t.slug) === -1; });
         var exactMatch = existing.some(function (t) { return t.label.toLowerCase() === q.toLowerCase() || t.slug.toLowerCase() === q.toLowerCase(); });
         var html = '';
+        // „Neu anlegen" steht oben: Enter übernimmt den getippten Begriff.
+        if (q.length >= 1 && !exactMatch) {
+            html += '<div class="vstag-suggest-item vstag-suggest-create" data-create="1" data-label="' + escapeHtml(q) + '">+ „' + escapeHtml(q) + '" als neuen Tag anlegen</div>';
+        }
         existing.forEach(function (t) {
             html += '<div class="vstag-suggest-item" data-tag-slug="' + escapeHtml(t.slug) + '" data-color="' + escapeHtml(t.color || 'blue') + '" data-label="' + escapeHtml(t.label) + '">'
                 + '<span class="vstag-suggest-chip-preview" style="background:' + colorFg(t.color) + ';"></span>'
                 + '<span>' + escapeHtml(t.label) + '</span></div>';
         });
-        if (q.length >= 1 && !exactMatch) {
-            html += '<div class="vstag-suggest-item vstag-suggest-create" data-create="1" data-label="' + escapeHtml(q) + '">+ „' + escapeHtml(q) + '" als neuen Tag anlegen</div>';
-        }
         if (html === '') { hideSuggest(); return; }
         suggestList.innerHTML = html;
-        suggestList.style.display = '';
+        // 'block' statt '': das Stylesheet setzt display:none.
+        suggestList.style.display = 'block';
         activeIdx = -1;
         Array.from(suggestList.querySelectorAll('.vstag-suggest-item')).forEach(function (item, idx) {
             item.addEventListener('mouseenter', function () { setActive(idx); });
@@ -225,7 +227,7 @@ final class FileTagFieldListener
             if (!d.ok) { toast('Fehler: ' + (d.error || 'unbekannt'), 'err'); return; }
             var tag = { slug: d.slug || payload.tagSlug, label: d.label || payload.label || payload.createLabel, color: d.color || payload.color || 'blue' };
             hideEmptyHint();
-            container.appendChild(renderChip(tag));
+            if (getAssignedSlugs().indexOf(tag.slug) === -1) container.appendChild(renderChip(tag));
             input.value = '';
             hideSuggest();
             refreshAvailable();
@@ -246,6 +248,7 @@ final class FileTagFieldListener
     refreshAvailable();
     input.addEventListener('input', function () {
         clearTimeout(debounceTimer);
+        setActive(-1);
         var q = input.value.trim();
         if (q.length < 1) { fetchSuggest('').then(function (d) { renderSuggest('', d); }).catch(function () {}); return; }
         debounceTimer = setTimeout(function () { fetchSuggest(q).then(function (d) { renderSuggest(q, d); }).catch(function () {}); }, 180);
@@ -260,9 +263,17 @@ final class FileTagFieldListener
         else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(0, activeIdx - 1)); }
         else if (e.key === 'Enter') {
             e.preventDefault();
-            if (activeIdx >= 0 && items[activeIdx]) selectSuggestItem(items[activeIdx]);
-            else if (items.length > 0) selectSuggestItem(items[0]);
-            else if (input.value.trim().length >= 1) assignTag({createLabel: input.value.trim(), createColor: 'blue'});
+            // Vorschlag nur, wenn ausgewählt (Pfeiltaste/Maus) — sonst gilt
+            // genau der getippte Begriff, keine Vervollständigung.
+            if (activeIdx >= 0 && items[activeIdx]) { selectSuggestItem(items[activeIdx]); return; }
+            var typed = input.value.trim();
+            if (typed === '') return;
+            var lower = typed.toLowerCase();
+            var exact = Array.from(items).find(function (el) {
+                return !el.dataset.create && ((el.dataset.label || '').toLowerCase() === lower || (el.dataset.tagSlug || '').toLowerCase() === lower);
+            });
+            if (exact) selectSuggestItem(exact);
+            else assignTag({createLabel: typed, createColor: 'blue'});
         } else if (e.key === 'Escape') { hideSuggest(); }
     });
     document.addEventListener('click', function (e) { if (!field.contains(e.target)) hideSuggest(); });

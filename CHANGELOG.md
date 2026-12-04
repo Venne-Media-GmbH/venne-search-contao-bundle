@@ -5,7 +5,7 @@ Alle nennenswerten Änderungen am Venne-Search-Contao-Bundle.
 Format orientiert an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unreleased] — 2.2.0-dev (Cover & Type-Sort + komplettes Template-Refactor)
+## [2.2.0] — 2026-12-04 (Cover & Type-Sort + komplettes Template-Refactor)
 
 ### Added — Template (v0.23)
 - **Komplettes Layout-Refactor der Trefferliste.** Card-Style mit klarer dreizeiliger Hierarchie: Titel-Zeile (Titel + Tags + Schloss) / Meta-Zeile (Typ-Badge + Datum + Größe + URL) / Snippet (max 2 Zeilen mit `-webkit-line-clamp`).
@@ -57,6 +57,7 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 ### Notes
 - **Reindex zwingend nach Update** — neue Index-Felder (`cover_url`, `content_type`, `published_at` für Files) sind in alten Documents nicht vorhanden. Ohne Reindex zeigen Datei-Treffer kein Cover und `type_asc`-Sort sortiert nur Pages korrekt.
 - Keine DB-Migration nötig — Index-Schema wird durch `DocumentIndexer::ensureIndex()` beim ersten Upsert automatisch aktualisiert.
+- **Releases nur noch als Tag auf `main`** (`vX.Y.Z`). Der Entwicklungs-Branch `dev-v2.2.0` entfällt; Installationen mit `"dev-dev-v2.2.0"` in der `composer.json` auf `"^2.2"` umstellen.
 
 ## [2.1.0] — Search Quality
 

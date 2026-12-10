@@ -288,6 +288,12 @@ final class PageTagFieldListener
         }
     }
 
+    // Wie TagRepository::normalizeLabel: Komma/Semikolon am Rand sind Trenner,
+    // kein Teil des Tags (Ticket 3600: „Verwendung," belegte „verwendung").
+    function cleanTerm(s) {
+        return String(s).replace(/\s+/g, ' ').replace(/^[\s,;]+|[\s,;]+$/g, '');
+    }
+
     function hideSuggest() {
         suggestList.style.display = 'none';
         suggestList.innerHTML = '';
@@ -341,7 +347,7 @@ final class PageTagFieldListener
     function renderSuggest(query, data) {
         // Verspätete Antwort zu einem älteren Begriff verwerfen — sonst zeigt
         // die Liste Vorschläge, die nicht zur aktuellen Eingabe passen.
-        if (input.value.trim() !== query) return;
+        if (cleanTerm(input.value) !== query) return;
         var assigned = getAssignedSlugs();
         // Endpoint liefert direkt ein Array (kein .tags-Wrapper).
         var rawList = Array.isArray(data) ? data : (data.tags || []);
@@ -460,7 +466,7 @@ final class PageTagFieldListener
         clearTimeout(debounceTimer);
         // Auswahl gehört zur alten Liste — nach jedem Tastendruck verwerfen.
         setActive(-1);
-        var q = input.value.trim();
+        var q = cleanTerm(input.value);
         if (q.length < 1) {
             // Bei leerem Input: ALLE bisher vorhandenen Tags listen — der User
             // sieht direkt was schon existiert, kein blindes Tippen noetig.
@@ -474,7 +480,7 @@ final class PageTagFieldListener
 
     // Focus zeigt direkt alle existierenden Tags (Discovery).
     input.addEventListener('focus', function () {
-        if (input.value.trim().length >= 1) return;
+        if (cleanTerm(input.value).length >= 1) return;
         fetchSuggest('').then(function (d) { renderSuggest('', d); }).catch(function () {});
     });
 
@@ -496,7 +502,7 @@ final class PageTagFieldListener
                 selectSuggestItem(items[activeIdx]);
                 return;
             }
-            var typed = input.value.trim();
+            var typed = cleanTerm(input.value);
             if (typed === '') return;
             var lower = typed.toLowerCase();
             var exact = Array.from(items).find(function (el) {

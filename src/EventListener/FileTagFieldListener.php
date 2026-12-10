@@ -165,6 +165,9 @@ final class FileTagFieldListener
     }
     function hideEmptyHint() { if (emptyHint) emptyHint.style.display = 'none'; }
     function showEmptyHintIfNeeded() { if (emptyHint && container.querySelectorAll('.vstag-chip').length === 0) emptyHint.style.display = ''; }
+    // Wie TagRepository::normalizeLabel: Komma/Semikolon am Rand sind Trenner,
+    // kein Teil des Tags (Ticket 3600: „Verwendung," belegte „verwendung").
+    function cleanTerm(s) { return String(s).replace(/\s+/g, ' ').replace(/^[\s,;]+|[\s,;]+$/g, ''); }
     function hideSuggest() { suggestList.style.display = 'none'; suggestList.innerHTML = ''; activeIdx = -1; }
     function getAssignedSlugs() { return Array.from(container.querySelectorAll('.vstag-chip')).map(function (c) { return c.dataset.tagSlug; }); }
     function refreshAvailable() {
@@ -192,7 +195,7 @@ final class FileTagFieldListener
     function fetchSuggest(q) { return fetch('/contao/venne-search/tag/suggest?q=' + encodeURIComponent(q), {credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}}).then(function (r) { return r.json(); }); }
     function renderSuggest(q, data) {
         // Verspätete Antwort zu einem älteren Begriff verwerfen.
-        if (input.value.trim() !== q) return;
+        if (cleanTerm(input.value) !== q) return;
         var assigned = getAssignedSlugs();
         var rawList = Array.isArray(data) ? data : (data.tags || []);
         var existing = rawList.filter(function (t) { return assigned.indexOf(t.slug) === -1; });
@@ -251,12 +254,12 @@ final class FileTagFieldListener
     input.addEventListener('input', function () {
         clearTimeout(debounceTimer);
         setActive(-1);
-        var q = input.value.trim();
+        var q = cleanTerm(input.value);
         if (q.length < 1) { fetchSuggest('').then(function (d) { renderSuggest('', d); }).catch(function () {}); return; }
         debounceTimer = setTimeout(function () { fetchSuggest(q).then(function (d) { renderSuggest(q, d); }).catch(function () {}); }, 180);
     });
     input.addEventListener('focus', function () {
-        if (input.value.trim().length >= 1) return;
+        if (cleanTerm(input.value).length >= 1) return;
         fetchSuggest('').then(function (d) { renderSuggest('', d); }).catch(function () {});
     });
     input.addEventListener('keydown', function (e) {
@@ -268,7 +271,7 @@ final class FileTagFieldListener
             // Vorschlag nur, wenn ausgewählt (Pfeiltaste/Maus) — sonst gilt
             // genau der getippte Begriff, keine Vervollständigung.
             if (activeIdx >= 0 && items[activeIdx]) { selectSuggestItem(items[activeIdx]); return; }
-            var typed = input.value.trim();
+            var typed = cleanTerm(input.value);
             if (typed === '') return;
             var lower = typed.toLowerCase();
             var exact = Array.from(items).find(function (el) {

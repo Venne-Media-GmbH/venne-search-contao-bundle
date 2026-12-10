@@ -5,6 +5,19 @@ Alle nennenswerten Änderungen am Venne-Search-Contao-Bundle.
 Format orientiert an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.2.3] — 2026-12-10
+
+### Fixed
+- **Such-Tag-Feld: „Verwendung" landete weiter bei einem anderen Tag (Ticket 3600, Nachtrag).** Ursache war ein Tag mit Label „Verwendung," — das Komma wurde als Trenner mitgetippt. Sein Slug ist trotzdem `verwendung`. Deshalb galt jede spätere Eingabe „Verwendung" als vorhandener Tag: „+ als neuen Tag anlegen" verschwand, Enter wies „Verwendung," zu, und auch das Anlegen über den Server fand per Slug wieder diesen Tag.
+  - Labels werden jetzt bereinigt: Komma/Semikolon und Leerzeichen am Rand fallen weg, Leerzeichen innen werden zusammengefasst (`TagRepository::normalizeLabel`). Gilt beim Anlegen im Seiten- und Datei-Feld, in der Mehrfachzuweisung und beim Speichern in der Tag-Verwaltung.
+  - Die Eingabefelder (Seiten und Dateien) bereinigen den getippten Begriff genauso, bevor sie vergleichen oder anlegen. „Verwendung," + Enter weist „Verwendung" zu.
+  - Migration `Version223\Mig01_NormalizeTagLabels` bereinigt vorhandene Labels (z. B. „Verwendung," → „Verwendung"). Slugs und Zuweisungen bleiben unverändert.
+- Template-Kennung auf `2.2.3`.
+
+### Notes
+- Unit-Test `TagLabelNormalizeTest`.
+- Getestet im echten Backend von Contao 5.7 mit dem Tag-Stand von ffa.de („Verwendung," + langer Tag): Migration bereinigt das Label; Seiten- und Datei-Tag-Feld je 9 Fälle (Enter auf „Verwendung", „Kurzfilm," neu und vorhanden, Teilbegriff + Pfeiltaste, Neuladen, Entfernen); Tag-Verwaltung speichert „ Kurzfilm ; " als „Kurzfilm" und lehnt „, ;" mit Fehlermeldung ab.
+
 ## [2.2.2] — 2026-12-04
 
 ### Fixed

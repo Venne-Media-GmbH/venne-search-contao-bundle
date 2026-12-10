@@ -128,6 +128,12 @@ $GLOBALS['TL_DCA']['tl_venne_search_tag'] = [
             'sql' => "varchar(120) NOT NULL default ''",
             'save_callback' => [
                 static function ($value, $dc) {
+                    // Trenner (Komma/Semikolon) am Rand gehören nicht ins
+                    // Label — siehe TagRepository::normalizeLabel (Ticket 3600).
+                    $value = \VenneMedia\VenneSearchContaoBundle\Service\Tag\TagRepository::normalizeLabel((string) $value);
+                    if ($value === '') {
+                        throw new \RuntimeException('Bitte eine Bezeichnung eingeben.');
+                    }
                     // Slug bei jedem Save aus Label aktualisieren — User
                     // muss das nicht mehr selbst pflegen, ist intern.
                     if (\is_object($dc) && $value !== '') {

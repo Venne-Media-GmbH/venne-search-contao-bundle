@@ -403,9 +403,26 @@ final class TagRepository
         ];
     }
 
+    /**
+     * Bereinigt ein Tag-Label: Leerzeichen zusammenfassen, Komma/Semikolon
+     * und Leerzeichen an den Rändern entfernen. Ticket 3600: „Verwendung,"
+     * (Komma als Trenner mitgetippt) belegte den Slug „verwendung", danach
+     * landete jede Eingabe „Verwendung" bei diesem Tag.
+     */
+    public static function normalizeLabel(string $label): string
+    {
+        $label = preg_replace('/\s+/u', ' ', $label) ?? $label;
+
+        return trim($label, " ,;");
+    }
+
     public function ensureTag(string $label, ?string $slug = null, string $color = 'blue'): int
     {
         if (!$this->tablesExist()) {
+            return 0;
+        }
+        $label = self::normalizeLabel($label);
+        if ($label === '') {
             return 0;
         }
         $slug = $slug !== null && $slug !== '' ? $slug : Mig02_AddTagSystem::slugify($label);
